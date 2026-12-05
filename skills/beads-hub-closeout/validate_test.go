@@ -153,6 +153,115 @@ func TestCloseoutPassesFullPullRequestURLUnchangedToGH(t *testing.T) {
 	}
 }
 
+func TestCloseoutUsesBriefExactItemReadBeforeExistingMutations(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq is required by closeout")
+	}
+	valid := `[{"id":"fixture-1","issue_type":"task","labels":["ctx:fixture"],"status":"open"}]`
+	commands, output, err := runCloseoutWithStubs(t, valid, "")
+	if err != nil {
+		t.Fatalf("valid closeout failed: %v\n%s\ncommands: %s", err, output, commands)
+	}
+	show := "wbd <show> <fixture-1> <--brief> <--json>"
+	link := "wbd <link> <fixture-1> <aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa>"
+	close := "wbd <close> <fixture-1> <--reason> <Merged and correlated> <--json>"
+	if !strings.Contains(commands, show) || !strings.Contains(commands, link) || !strings.Contains(commands, close) || strings.Index(commands, show) > strings.Index(commands, link) || strings.Index(commands, link) > strings.Index(commands, close) {
+		t.Fatalf("closeout command sequence = %q", commands)
+	}
+	if !strings.Contains(string(output), "closeout complete") {
+		t.Fatalf("closeout output = %q", output)
+	}
+
+	closed := `[{"id":"fixture-1","issue_type":"task","labels":["ctx:fixture"],"status":"closed"}]`
+	commands, output, err = runCloseoutWithStubs(t, closed, "")
+	if err != nil || !strings.Contains(commands, link) || strings.Contains(commands, "wbd <close>") {
+		t.Fatalf("closed-item rerun err=%v output=%q commands=%q", err, output, commands)
+	}
+
+	for _, testCase := range []struct {
+		name     string
+		response string
+		showExit string
+		message  string
+	}{
+		{name: "ineligible item", response: `[{"id":"fixture-1","issue_type":"epic","labels":["ctx:fixture"],"status":"open"}]`, message: "not an eligible concrete record"},
+		{name: "lookup failure", response: valid, showExit: "1", message: "Hub work item lookup failed"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			commands, output, err := runCloseoutWithStubs(t, testCase.response, testCase.showExit)
+			if err == nil || !strings.Contains(string(output), testCase.message) {
+				t.Fatalf("closeout err=%v output=%q", err, output)
+			}
+			if strings.Contains(commands, "wbd <link>") || strings.Contains(commands, "wbd <close>") {
+				t.Fatalf("failed lookup mutated Hub: %q", commands)
+			}
+			if !strings.Contains(commands, show) {
+				t.Fatalf("closeout did not use compact exact-item read: %q", commands)
+			}
+		})
+	}
+}
+
+func runCloseoutWithStubs(t *testing.T, itemJSON, showExit string) (string, []byte, error) {
+	t.Helper()
+	root := t.TempDir()
+	scriptDir := filepath.Join(root, "skill")
+	stubDir := filepath.Join(root, "bin")
+	if err := os.MkdirAll(scriptDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(stubDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	closeout, err := os.ReadFile("closeout.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(scriptDir, "closeout.sh"), closeout, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeExecutable(t, filepath.Join(scriptDir, "validate.sh"), "#!/bin/sh\nexit 0\n")
+	commandsFile := filepath.Join(root, "commands")
+	writeExecutable(t, filepath.Join(stubDir, "git"), `#!/bin/sh
+printf 'git' >> "$COMMANDS_FILE"; for arg in "$@"; do printf ' <%s>' "$arg" >> "$COMMANDS_FILE"; done; printf '\n' >> "$COMMANDS_FILE"
+case "$1" in
+  rev-parse) [ "$2" = "--show-toplevel" ] && printf '%s' "$FAKE_ROOT"; exit 0 ;;
+  symbolic-ref) printf '%s' "$BASE_BRANCH"; exit 0 ;;
+  *) exit 0 ;;
+esac
+`)
+	writeExecutable(t, filepath.Join(stubDir, "gh"), `#!/bin/sh
+printf 'gh' >> "$COMMANDS_FILE"; for arg in "$@"; do printf ' <%s>' "$arg" >> "$COMMANDS_FILE"; done; printf '\n' >> "$COMMANDS_FILE"
+printf '%s\n' '{"state":"MERGED","mergedAt":"2026-01-01T00:00:00Z","mergeCommit":{"oid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"baseRefName":"feature"}'
+`)
+	writeExecutable(t, filepath.Join(stubDir, "wbd"), `#!/bin/sh
+printf 'wbd' >> "$COMMANDS_FILE"; for arg in "$@"; do printf ' <%s>' "$arg" >> "$COMMANDS_FILE"; done; printf '\n' >> "$COMMANDS_FILE"
+if [ "$1" = "show" ]; then
+  [ "${WBD_SHOW_EXIT:-0}" = "0" ] || exit "$WBD_SHOW_EXIT"
+  printf '%s' "$ITEM_JSON"
+fi
+`)
+	jqPath, err := exec.LookPath("jq")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := stubDir + ":" + filepath.Dir(jqPath) + ":/usr/bin:/bin"
+	command := exec.Command("bash", filepath.Join(scriptDir, "closeout.sh"), "fixture-1", "https://github.com/example/repo/pull/1")
+	command.Env = []string{}
+	for _, variable := range os.Environ() {
+		if !strings.HasPrefix(variable, "PATH=") {
+			command.Env = append(command.Env, variable)
+		}
+	}
+	command.Env = append(command.Env, "PATH="+path, "COMMANDS_FILE="+commandsFile, "FAKE_ROOT="+root, "BASE_BRANCH=feature", "ITEM_JSON="+itemJSON, "WBD_SHOW_EXIT="+showExit)
+	output, err := command.CombinedOutput()
+	commands, readErr := os.ReadFile(commandsFile)
+	if readErr != nil && !os.IsNotExist(readErr) {
+		t.Fatalf("read command log: %v", readErr)
+	}
+	return string(commands), output, err
+}
+
 func TestCloseoutSkillDoesNotOwnCleanup(t *testing.T) {
 	content, err := os.ReadFile("SKILL.md")
 	if err != nil {

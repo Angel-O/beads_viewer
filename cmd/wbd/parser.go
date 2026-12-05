@@ -106,6 +106,7 @@ var commandSpecs = map[string]commandSpec{
 	"show": {
 		path: "show", usage: "wbd show <id> [options]", summary: "Show one issue without changing context registration; use comments to read its comments.",
 		options: []optionSpec{
+			{name: "--brief", description: "Emit only the exact issue ID, type, labels, and status; requires --json."},
 			{name: "--expand-dependencies", description: "Restore fully expanded dependency and dependent objects; requires --json."},
 			{name: "--json", description: "Emit JSON."},
 		},
@@ -351,6 +352,7 @@ type request struct {
 	backlogLimit       int
 	backlogCursor      string
 	expandDependencies bool
+	briefShow          bool
 	epicReconcileAll   bool
 	migrateDryRun      bool
 	migrateApply       bool
@@ -1442,25 +1444,39 @@ func validateAfterTimestamp(flag, value string) error {
 func parseShow(result request, arguments []string) (request, error) {
 	seen := make(map[string]bool)
 	for _, argument := range arguments {
-		if argument == "--json" {
+		switch argument {
+		case "--json":
 			if err := setJSON(&result); err != nil {
 				return result, err
 			}
-		} else if argument == "--expand-dependencies" {
+		case "--brief":
+			if err := markSeen(seen, argument); err != nil {
+				return result, err
+			}
+			result.briefShow = true
+		case "--expand-dependencies":
 			if err := markSeen(seen, argument); err != nil {
 				return result, err
 			}
 			result.expandDependencies = true
-		} else if strings.HasPrefix(argument, "-") {
-			return result, fmt.Errorf("unsupported option for show: %s", argument)
-		} else if err := safeID("show", argument); err != nil {
-			return result, err
-		} else {
+		default:
+			if strings.HasPrefix(argument, "-") {
+				return result, fmt.Errorf("unsupported option for show: %s", argument)
+			}
+			if err := safeID("show", argument); err != nil {
+				return result, err
+			}
 			result.positionals = append(result.positionals, argument)
 		}
 	}
 	if len(result.positionals) != 1 {
 		return result, errors.New(usageFor("show"))
+	}
+	if result.briefShow && !result.json {
+		return result, errors.New("--brief requires --json")
+	}
+	if result.briefShow && result.expandDependencies {
+		return result, errors.New("--brief cannot be combined with --expand-dependencies")
 	}
 	return result, nil
 }
