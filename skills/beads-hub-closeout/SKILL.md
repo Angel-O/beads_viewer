@@ -1,6 +1,6 @@
 ---
 name: beads-hub-closeout
-description: Safely correlate and close concrete private Hub work after a pull request is merged, without exposing private identities in Git metadata or disturbing worktrees.
+description: Safely correlate and close concrete private Hub work after a pull request is merged, without exposing private identities in Git metadata.
 ---
 
 # Private Beads Hub Closeout
@@ -32,21 +32,24 @@ commits without printing a match.
 
 ## Epic dispatch
 
-An epic is not a closeout target: do not run `closeout.sh`, or perform PR, Git,
-fetch, or privacy-validation steps. Instead, for each explicit, already-known
-relevant concrete-child full merge SHA, run this direct link from that child
-repository's registered context:
+An epic is not a concrete-item closeout target: do not run `closeout.sh` or
+perform PR, Git, fetch, or privacy-validation steps for it. Use bounded
+authoritative Hub reads to recover candidate descendant IDs and relationships;
+link only children whose actual delivery is evidenced. Never guess IDs,
+relationships, delivery correlations, or merge SHAs, and do not presume every
+descendant was delivered. If delivery is unclear, stop without
+mutation. For each relevant verified merge, separately link the epic ID from
+the child's registered repository context:
 
 ```sh
 wbd link <epic-id> <full-merge-sha>
 ```
 
-Do not discover descendants or correlations, infer commit SHAs, add an
-aggregation script, or add a new `wbd` feature. Close the epic only after its
-relevant concrete children are closed and their merge commits are linked to it.
-Concrete-item closeout behavior below is unchanged.
+Close only exact relevant children verified as delivered, never unrelated ones.
+Close the epic only after those children are closed and their merge commits
+linked to it.
 
-## Required flow
+## Concrete-item closeout
 
 The script derives the base branch only from the merged PR response and accepts
 no branch or remote arguments.
@@ -55,14 +58,15 @@ no branch or remote arguments.
    state,mergedAt,mergeCommit,baseRefName`. Require a merged state, non-empty
    merge time, a valid 40-character merge-result SHA, and a valid base branch.
    Normalize the SHA to lowercase.
-2. Require the current checkout to be clean and already on that PR base branch.
-   Never find another worktree, switch branches, or update `HEAD`.
+2. At closeout start, require a clean checkout on that PR base branch. The
+   closeout command itself does not switch branches or move `HEAD`.
 3. Fetch only `refs/heads/<base>` from `origin` with `--no-tags`.
-4. Prove both `HEAD` and the merge-result SHA are ancestors of `FETCH_HEAD`.
+4. Confirm the current `HEAD` and PR merge commit are both in the fetched base
+   branch's history (`FETCH_HEAD`).
 5. Run `validate.sh --metadata-range <repository> HEAD FETCH_HEAD`.
-6. Run exactly one parsed `wbd show <work-item-id> --json`. Require one exact
-   concrete record (`task`, `bug`, `feature`, or `chore`) with one `ctx:` label.
-   A closed record is allowed for an idempotent rerun.
+6. Run exactly one parsed `wbd show <work-item-id> --brief --json`. Require one
+   exact concrete record (`task`, `bug`, `feature`, or `chore`) with one `ctx:`
+   label. A closed record is allowed for an idempotent rerun.
 7. Run `wbd link <work-item-id> <full-merge-sha>`. Only after link succeeds,
    run `wbd close ... --reason "Merged and correlated" --json` when the parsed
    record was not already closed.

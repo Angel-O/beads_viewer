@@ -54,7 +54,7 @@ git merge-base --is-ancestor "$merge_sha" FETCH_HEAD >/dev/null 2>&1 || die 'mer
 "$script_dir/validate.sh" --metadata-range "$repo_root" HEAD FETCH_HEAD >/dev/null 2>&1 ||
   die 'Git metadata privacy validation failed'
 
-show_json=$(wbd show "$work_item" --json 2>/dev/null) || die 'Hub work item lookup failed'
+show_json=$(wbd show "$work_item" --brief --json 2>/dev/null) || die 'Hub work item lookup failed'
 item_status=$(jq -er --arg item "$work_item" '
   if type == "array" and length == 1 and
      (.[0] | type) == "object" and .[0].id == $item and
