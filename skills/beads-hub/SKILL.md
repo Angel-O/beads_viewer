@@ -32,9 +32,13 @@ context selectors because epic contexts are derived from direct children.
 ## Active Scope Membership
 
 Before creating a Bead, require a currently active scope. Never create or
-activate a scope. Use the exact canonical ID and available type/context from a
-successful create response; read that ID only to obtain missing type/context
-(as with `--from-todo`). Add it to the active scope, matching creation
+activate a scope. Use the exact canonical ID from the successful create JSON
+response, and use the admitted type/context established by the create inputs
+(or by the response when supplied) to add it to the active scope, matching
+creation targeting. The successful create receipt plus known type/context is
+enough; do not routinely `wbd show` the new ID. Read it only when a
+decision-relevant type or context is genuinely unknown (for example, a value
+inherited through `--from-todo`). Add it to the active scope, matching creation
 targeting:
 
 ```sh

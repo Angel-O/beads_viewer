@@ -33,17 +33,23 @@ commits without printing a match.
 ## Epic dispatch
 
 An epic is not a closeout target: do not run `closeout.sh`, or perform PR, Git,
-fetch, or privacy-validation steps. Instead, for each explicit, already-known
-relevant concrete-child full merge SHA, run this direct link from that child
-repository's registered context:
+fetch, or privacy-validation steps. For each verified delivered child, run this
+direct link with its exact ID and full merge SHA from that child repository's
+registered context:
 
 ```sh
 wbd link <epic-id> <full-merge-sha>
 ```
 
-Do not discover descendants or correlations, infer commit SHAs, add an
-aggregation script, or add a new `wbd` feature. Close the epic only after its
-relevant concrete children are closed and their merge commits are linked to it.
+Bounded authoritative discovery of candidate descendant IDs and relationships
+is allowed when needed to identify relevant children. Associate a candidate
+with this delivery only from evidence that it was actually delivered; never
+guess a correlation or infer that all epic descendants were delivered. If the
+evidence is ambiguous, stop without mutation. Link and close only exact IDs of
+verified delivered children, never unrelated children; do not infer commit SHAs,
+add an aggregation script, or add a new `wbd` feature. Close the epic only after
+its relevant delivered concrete children are closed and their merge commits
+are linked to it.
 Concrete-item closeout behavior below is unchanged.
 
 ## Required flow
