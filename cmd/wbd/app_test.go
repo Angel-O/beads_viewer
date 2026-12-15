@@ -2720,7 +2720,7 @@ func TestHelpExplainsIssueTypesAndTargetingWithoutStore(t *testing.T) {
 	}
 }
 
-func TestShowParserAndHelpExposeDependencyExpansion(t *testing.T) {
+func TestShowParserAndHelpExposeCompactAndDependencyOptions(t *testing.T) {
 	request, err := parse([]string{"show", "work-1", "--expand-dependencies", "--json"})
 	if err != nil {
 		t.Fatalf("parse show expansion: %v", err)
@@ -2728,8 +2728,19 @@ func TestShowParserAndHelpExposeDependencyExpansion(t *testing.T) {
 	if !request.json || !request.expandDependencies || !reflect.DeepEqual(request.positionals, []string{"work-1"}) {
 		t.Fatalf("parsed request = %#v", request)
 	}
-	if _, err := parse([]string{"show", "work-1", "--expand-dependencies", "--expand-dependencies"}); err == nil {
-		t.Fatal("duplicate expansion option was accepted")
+	brief, err := parse([]string{"show", "work-1", "--brief", "--json"})
+	if err != nil || !brief.json || !brief.briefShow || !reflect.DeepEqual(brief.positionals, []string{"work-1"}) {
+		t.Fatalf("parsed brief request = %#v, err=%v", brief, err)
+	}
+	for _, args := range [][]string{
+		{"show", "work-1", "--expand-dependencies", "--expand-dependencies"},
+		{"show", "work-1", "--brief"},
+		{"show", "work-1", "--brief", "--brief", "--json"},
+		{"show", "work-1", "--brief", "--expand-dependencies", "--json"},
+	} {
+		if _, err := parse(args); err == nil {
+			t.Errorf("parse(%v) unexpectedly succeeded", args)
+		}
 	}
 
 	test := newAppTestWithoutStore(t)
@@ -2737,7 +2748,7 @@ func TestShowParserAndHelpExposeDependencyExpansion(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("code = %d, stderr = %q", code, stderr)
 	}
-	for _, want := range []string{"--expand-dependencies", "requires --json", "fully expanded"} {
+	for _, want := range []string{"--brief", "--expand-dependencies", "requires --json", "fully expanded"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("show help does not contain %q:\n%s", want, stdout)
 		}
@@ -2818,6 +2829,64 @@ func TestShowCompactsDependenciesWithoutChangingPrimaryIssue(t *testing.T) {
 	}
 	if dependents[0]["dependency_type"] != "parent-child" || issue["parent"] == nil {
 		t.Fatalf("parent relationship was not preserved: parent=%s dependents=%#v", issue["parent"], dependents)
+	}
+}
+
+func TestShowBriefProjectsExactItemFieldsAndPreservesLabels(t *testing.T) {
+	test := newAppTest(t, false)
+	setResponses(t, map[string]string{"show:work-1": `[{"id":"work-1","title":"drop","status":"open","priority":2,"issue_type":"task","labels":["ctx:project","team"],"dependencies":[]}]`})
+	code, stdout, stderr := test.run("show", "work-1", "--brief", "--json")
+	if code != 0 || stderr != "" {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+	var issues []map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(stdout), &issues); err != nil {
+		t.Fatalf("decode brief response: %v", err)
+	}
+	if len(issues) != 1 {
+		t.Fatalf("issues=%#v", issues)
+	}
+	var fields []string
+	for field := range issues[0] {
+		fields = append(fields, field)
+	}
+	slices.Sort(fields)
+	if want := []string{"id", "issue_type", "labels", "status"}; !reflect.DeepEqual(fields, want) {
+		t.Fatalf("brief fields=%v, want %v", fields, want)
+	}
+	var labels []string
+	if err := json.Unmarshal(issues[0]["labels"], &labels); err != nil || !reflect.DeepEqual(labels, []string{"ctx:project", "team"}) {
+		t.Fatalf("labels=%#v err=%v", labels, err)
+	}
+	calls := test.calls()
+	if len(calls) != 1 || len(calls[0].Args) < 2 || calls[0].Args[len(calls[0].Args)-2] != "show" || calls[0].Args[len(calls[0].Args)-1] != "work-1" {
+		t.Fatalf("backend did not receive exact item lookup: %#v", calls)
+	}
+}
+
+func TestShowBriefNormalizesMissingLabels(t *testing.T) {
+	test := newAppTest(t, false)
+	setResponses(t, map[string]string{"show:work-1": `[{"id":"work-1","status":"open","issue_type":"task"}]`})
+	code, stdout, stderr := test.run("show", "work-1", "--brief", "--json")
+	if code != 0 || stderr != "" || !strings.Contains(stdout, `"labels":[]`) {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
+func TestShowBriefRejectsNonExactOrIncompleteResponses(t *testing.T) {
+	for _, response := range []string{
+		`[{"id":"other-1","status":"open","issue_type":"task","labels":[]}]`,
+		`[{"id":"work-1","status":"open","issue_type":"task","labels":[]},{"id":"work-1","status":"open","issue_type":"task","labels":[]}]`,
+		`[{"id":"work-1","status":"open","issue_type":"task","labels":{}}]`,
+	} {
+		t.Run(response, func(t *testing.T) {
+			test := newAppTest(t, false)
+			setResponses(t, map[string]string{"show:work-1": response})
+			code, stdout, stderr := test.run("show", "work-1", "--brief", "--json")
+			if code != 1 || stdout != "" || !json.Valid([]byte(stderr)) {
+				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+		})
 	}
 }
 

@@ -78,7 +78,7 @@ else
   exit 2
 fi
 
-show_json=$(wbd show "$work_item" --json 2>/dev/null) || die 'Hub work item lookup failed'
+show_json=$(wbd show "$work_item" --brief --json 2>/dev/null) || die 'Hub work item lookup failed'
 item_status=$(jq -er --arg item "$work_item" '
   if type == "array" and length == 1 and
      (.[0] | type) == "object" and .[0].id == $item and

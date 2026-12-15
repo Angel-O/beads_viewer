@@ -31,8 +31,8 @@ rather than the branch tip.
 
 The work-item ID is runtime-private. It and any `ctx:` identities must not
 appear in Git metadata, fixtures, documentation, diagnostics, or the final
-report. Hub command output is suppressed; successful output reports only the
-full selected commit SHA, public reference branch, and non-sensitive state.
+report. Hub output is suppressed; success reports only the selected full commit
+or merge SHA, public branch, and non-sensitive state.
 
 `validate.sh` reads the persisted Hub issue prefix at runtime. Metadata
 validation checks the active branch and the selected commit's message and tags
@@ -40,31 +40,36 @@ without printing a match.
 
 ## Epic dispatch
 
-An epic is not a closeout target: do not run `closeout.sh`, or perform PR, Git,
-fetch, or privacy-validation steps. Instead, for each explicit, already-known
-relevant concrete-child full merge SHA, run this direct link from that child
-repository's registered context:
+An epic is not a concrete-item closeout target: do not run `closeout.sh` or
+perform PR, Git, fetch, or privacy-validation steps for it. Use bounded
+authoritative Hub reads to recover candidate descendant IDs and relationships;
+link only children whose actual delivery is evidenced. Never guess IDs,
+relationships, delivery correlations, or merge SHAs, and do not presume every
+descendant was delivered. If delivery is unclear, stop without
+mutation. For each relevant verified merge, separately link the epic ID from
+the child's registered repository context:
 
 ```sh
 wbd link <epic-id> <full-merge-sha>
 ```
 
-Do not discover descendants or correlations, infer commit SHAs, add an
-aggregation script, or add a new `wbd` feature. Close the epic only after its
-relevant concrete children are closed and their merge commits are linked to it.
-Concrete-item closeout behavior below is unchanged.
+Close only exact relevant children verified as delivered, never unrelated ones.
+Close the epic only after those children are closed and their merge commits
+linked to it.
 
-## Required flow
+## Concrete-item closeout
 
 Both variants require a clean checkout on the designated reference branch, run
 Git metadata privacy validation, and perform exactly one parsed
-`wbd show <private-item-id> --json`. Require one exact concrete record (`task`,
+`wbd show <private-item-id> --brief --json`. Require one exact concrete record (`task`,
 `bug`, `feature`, or `chore`) with one `ctx:` label. A closed record is allowed
 for an idempotent rerun.
 
-The PR form retains its existing merged-PR verification: fetch only the PR base
-from `origin`, prove `HEAD` and the merge-result SHA are ancestors of
-`FETCH_HEAD`, then correlate the merge-result SHA.
+The PR form retains its existing merged-PR verification:
+
+1. Read the full PR URL with `gh pr view --json state,mergedAt,mergeCommit,baseRefName`. Require a merged state, non-empty merge time, a valid 40-character merge-result SHA, and a valid base branch; normalize the SHA to lowercase.
+2. Require a clean checkout on the PR base branch, fetch only `refs/heads/<base>` from `origin` with `--no-tags`, and confirm `HEAD` and the merge-result SHA are ancestors of `FETCH_HEAD`.
+3. Run `validate.sh --metadata-range <repository> HEAD FETCH_HEAD` and correlate the merge-result SHA.
 
 The commit form requires the supplied full SHA to name an available non-root
 commit in the recorded local reference branch's history. The checked-out branch

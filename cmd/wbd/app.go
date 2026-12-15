@@ -190,7 +190,7 @@ func (a *app) run(arguments []string) int {
 		if err != nil {
 			return a.fail(fmt.Errorf("reading issue %s: %w", request.positionals[0], err))
 		}
-		response, err := projectShowResponse(data, request.positionals[0], request.expandDependencies)
+		response, err := projectShowResponse(data, request.positionals[0], request.expandDependencies, request.briefShow)
 		if err != nil {
 			if diagnostics := strings.TrimSpace(string(childStderr)); diagnostics != "" {
 				err = fmt.Errorf("%w: backend diagnostics: %s", err, diagnostics)
@@ -1175,7 +1175,7 @@ type compactShowDependency struct {
 	DependencyType string `json:"dependency_type"`
 }
 
-func projectShowResponse(data []byte, issueID string, expandDependencies bool) ([]byte, error) {
+func projectShowResponse(data []byte, issueID string, expandDependencies, brief bool) ([]byte, error) {
 	var issues []map[string]json.RawMessage
 	if err := json.Unmarshal(data, &issues); err != nil {
 		return nil, err
@@ -1199,6 +1199,26 @@ func projectShowResponse(data []byte, issueID string, expandDependencies bool) (
 		if value == "" {
 			return nil, fmt.Errorf("issue field %s is empty", field)
 		}
+	}
+	if brief {
+		labels, ok := issue["labels"]
+		labels = bytes.TrimSpace(labels)
+		if !ok || bytes.Equal(labels, []byte("null")) {
+			labels = json.RawMessage("[]")
+		} else if len(labels) == 0 || labels[0] != '[' {
+			return nil, errors.New("issue field labels must be an array")
+		}
+		var decodedLabels []string
+		if err := json.Unmarshal(labels, &decodedLabels); err != nil {
+			return nil, fmt.Errorf("issue field labels: %w", err)
+		}
+		compact := map[string]json.RawMessage{
+			"id":         issue["id"],
+			"issue_type": issue["issue_type"],
+			"labels":     labels,
+			"status":     issue["status"],
+		}
+		return json.Marshal([]map[string]json.RawMessage{compact})
 	}
 	if expandDependencies {
 		return data, nil
