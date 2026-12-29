@@ -31,6 +31,8 @@ context selectors because epic contexts are derived from direct children.
 
 ## Active Scope Membership
 
+Follow the active identity’s creation policy. If it requires a filing helper, use that helper rather than running the creation and scope-add steps yourself. The steps and examples below do not grant permission to bypass that policy.
+
 Before creating a Bead, require a currently active scope. Never create or
 activate a scope. Use the exact canonical ID from the successful create JSON
 response, and use the admitted type/context established by the create inputs
