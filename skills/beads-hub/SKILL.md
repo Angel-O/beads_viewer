@@ -8,6 +8,7 @@ description: Operate the user's private Beads Hub when explicitly requested or w
 ## Safety
 
 - Use `wbd` for Hub issue operations. Never run raw `bd`, `bv`, or `br`.
+- Follow the active identity’s creation policy. Where a filing helper is required, use it instead of invoking creation and scope addition directly.
 - The user owns setup. If the store or todo support is missing, ask them to run `wbd bootstrap`; agents must not call `bootstrap`, `configure`, or `register`.
 - Never modify repository `.beads`, hooks, ignores, exports, agent files, or routing configuration.
 - Hub IDs and `ctx:` identities are private. Keep real values out of commits, branches, PRs, tests, docs, and other Git-visible artifacts.
