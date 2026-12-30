@@ -8,12 +8,12 @@ description: Operate the user's private Beads Hub when explicitly requested or w
 ## Safety
 
 - Use `wbd` for Hub issue operations. Never run raw `bd`, `bv`, or `br`.
-- Follow the active identity’s creation policy. Where a filing helper is required, use it instead of invoking creation and scope addition directly.
+- Follow the active identity’s access and failure policy. When filing or changing a Bead requires a helper, use it instead of invoking the underlying commands directly. The `wbd` commands below describe provider syntax, not permission to run them.
 - The user owns setup. If the store or todo support is missing, ask them to run `wbd bootstrap`; agents must not call `bootstrap`, `configure`, or `register`.
 - Never modify repository `.beads`, hooks, ignores, exports, agent files, or routing configuration.
 - Hub IDs and `ctx:` identities are private. Keep real values out of commits, branches, PRs, tests, docs, and other Git-visible artifacts.
-- Use `--json` for queries and mutations except `wbd context`, `wbd link`, and `wbd unlink`; the correlation commands already return JSON. Check exit status and treat stderr as diagnostics.
-- For pre-work context changes, use structured `wbd update --context` / `--contextless`; do not add `ctx:` labels directly.
+- For direct `wbd` calls, use `--json` for queries and mutations except `wbd context`, `wbd link`, and `wbd unlink`; the correlation commands already return JSON. Check exit status and treat stderr as diagnostics.
+- For pre-work context changes, use the structured `--context` / `--contextless` update options; do not add `ctx:` labels directly.
 
 When performing ordinary-label manipulation with `wbd labels`, read the bundled [label-manipulation reference](references/ordinary-labels.md) first. This reference is not needed for routine day-to-day Bead operations.
 
@@ -81,9 +81,9 @@ wbd link <work-id> HEAD
 wbd unlink <work-id> <commit-sha>
 ```
 
-Claim ownership only through `wbd claim <id> --json`; it assigns the invoking backend actor and moves the issue to `in_progress`. A status-only `wbd update` does not claim work. Release your own claim with `wbd unclaim <id> --reason "..." --json`. To recover one abandoned claim, use `wbd unclaim <id> --force --reason "..." --json`. Do not use force for live work.
+`wbd claim <id> --json` is the atomic ownership operation: it assigns the invoking backend actor and moves the issue to `in_progress`. A status-only `wbd update` does not claim work. `wbd unclaim <id> --reason "..." --json` releases your own claim. Reserve `wbd unclaim <id> --force --reason "..." --json` for recovery of one abandoned claim. Do not use force for live work.
 
-Use `wbd list --ready --json` for dependency-aware work, `wbd dep add <blocked-id> <blocker-id> --json` for execution ordering, and `wbd close <id> --reason "..." --json` after verification. Use `wbd unlink` only after verifying the intended correlation; `"removed":false` is a successful idempotent no-op. Before external-history correlation, replace a non-epic Bead's context set with `wbd update <id> --context <registered-ctx> --json`; remove a todo's contexts with `wbd update <todo-id> --contextless --json`. Use `wbd replace` only to replace the Bead itself. Run `wbd --help` or `wbd <command> --help` for authoritative usage.
+Where direct calls are permitted, use `wbd list --ready --json` for dependency-aware work, `wbd dep add <blocked-id> <blocker-id> --json` for execution ordering, and `wbd close <id> --reason "..." --json` after verification. Use `wbd unlink` only after verifying the intended correlation; `"removed":false` is a successful idempotent no-op. Before external-history correlation, replace a non-epic Bead's context set with `wbd update <id> --context <registered-ctx> --json`; remove a todo's contexts with `wbd update <todo-id> --contextless --json`. Use `wbd replace` only to replace the Bead itself. Use the required helper’s instructions for its interface; where direct calls are permitted, see `wbd --help` or `wbd <command> --help` for provider usage.
 
 Read authoritative comments for one exact canonical issue ID, or manage an
 existing comment, with these safe forms. Read the target first only when its
